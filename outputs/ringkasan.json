@@ -1,5 +1,5 @@
 {
-  "waktu_jalan": "2026-11-21T09:26:02",
+  "waktu_jalan": "2026-12-02T11:20:07",
   "checksum_sumber": "8e2c6d456b3cda1f273bfbbbd73ece6c",
   "etl": {
     "baris_awal": 1000,
@@ -57,21 +57,21 @@
       "DITUNDA": 15,
       "DITOLAK": 6
     },
-    "korelasi_iks_pd": -0.07652112398905012
+    "korelasi_iks_pd": -0.07652112398905007
   },
   "korelasi_metode": {
     "rank_TOPSIS": {
       "rank_TOPSIS": 1.0,
-      "rank_SAW": 0.972,
-      "rank_VIKOR": 0.964
+      "rank_SAW": 0.9568,
+      "rank_VIKOR": 0.9672
     },
     "rank_SAW": {
-      "rank_TOPSIS": 0.972,
+      "rank_TOPSIS": 0.9568,
       "rank_SAW": 1.0,
       "rank_VIKOR": 0.9664
     },
     "rank_VIKOR": {
-      "rank_TOPSIS": 0.964,
+      "rank_TOPSIS": 0.9672,
       "rank_SAW": 0.9664,
       "rank_VIKOR": 1.0
     }
@@ -82,72 +82,72 @@
       "dana_terpakai": 59000000.0,
       "utilisasi": 98.3333,
       "tingkat_macet": 0.0,
-      "iks_rata2": 5.1053,
+      "iks_rata2": 6.1053,
       "pd_rata2": 0.2635,
       "kerugian": 0.0,
       "penurunan_macet_vs_undian_%": 100.0,
-      "selisih_iks_vs_undian": 0.082
+      "selisih_iks_vs_undian": 0.075
     },
     "Hanya Risiko (PD terkecil)": {
       "n_penerima": 18.0,
       "dana_terpakai": 59450000.0,
       "utilisasi": 99.0833,
       "tingkat_macet": 0.0556,
-      "iks_rata2": 5.2778,
+      "iks_rata2": 6.2778,
       "pd_rata2": 0.2526,
       "kerugian": 5.0,
-      "penurunan_macet_vs_undian_%": 72.8,
-      "selisih_iks_vs_undian": 0.254
+      "penurunan_macet_vs_undian_%": 72.6,
+      "selisih_iks_vs_undian": 0.248
     },
     "Hanya Kebutuhan (IKS terbesar)": {
       "n_penerima": 20.0,
       "dana_terpakai": 59450000.0,
       "utilisasi": 99.0833,
       "tingkat_macet": 0.2,
-      "iks_rata2": 5.95,
+      "iks_rata2": 6.95,
       "pd_rata2": 0.3238,
       "kerugian": 20.0,
-      "penurunan_macet_vs_undian_%": 2.0,
-      "selisih_iks_vs_undian": 0.926
+      "penurunan_macet_vs_undian_%": 1.2,
+      "selisih_iks_vs_undian": 0.92
     },
     "Siapa Cepat (FCFS)": {
       "n_penerima": 23.0,
       "dana_terpakai": 59800000.0,
       "utilisasi": 99.6667,
       "tingkat_macet": 0.2174,
-      "iks_rata2": 5.2174,
+      "iks_rata2": 6.2174,
       "pd_rata2": 0.3705,
       "kerugian": 25.0,
-      "penurunan_macet_vs_undian_%": -6.6,
-      "selisih_iks_vs_undian": 0.194
+      "penurunan_macet_vs_undian_%": -7.3,
+      "selisih_iks_vs_undian": 0.187
     },
     "Undian (rata-rata 2000x)": {
-      "n_penerima": 18.9965,
-      "dana_terpakai": 59543075.0,
-      "utilisasi": 99.2385,
-      "tingkat_macet": 0.204,
-      "iks_rata2": 5.0237,
-      "pd_rata2": 0.357,
-      "kerugian": 19.4225,
+      "n_penerima": 19.0365,
+      "dana_terpakai": 59556225.0,
+      "utilisasi": 99.2604,
+      "tingkat_macet": 0.2025,
+      "iks_rata2": 6.03,
+      "pd_rata2": 0.3569,
+      "kerugian": 19.3425,
       "penurunan_macet_vs_undian_%": 0.0,
       "selisih_iks_vs_undian": 0.0
     }
   },
   "what_if": {
-    "id_pemohon": "P0039",
-    "skor_sebelum": 0.5638459759985648,
-    "skor_sesudah": 0.6500724917737418,
+    "id_pemohon": "P0871",
+    "skor_sebelum": 0.561675060712763,
+    "skor_sesudah": 0.6726190380068556,
     "peringkat_sebelum": 15,
-    "peringkat_sesudah": 8,
-    "delta_peringkat": 7,
-    "alternatif_lain_bergeser": 7
+    "peringkat_sesudah": 7,
+    "delta_peringkat": 8,
+    "alternatif_lain_bergeser": 8
   },
   "goal_seeking": {
-    "id_pemohon": "P0039",
+    "id_pemohon": "P0871",
     "kriteria": "C5",
-    "nilai_awal": 0.3856055617633905,
-    "nilai_dibutuhkan": 0.12660544026075182,
-    "selisih": -0.2590001215026387,
+    "nilai_awal": 0.37436128452434064,
+    "nilai_dibutuhkan": 0.15829077660755234,
+    "selisih": -0.2160705079167883,
     "peringkat_target": 5,
     "peringkat_tercapai": 5,
     "tercapai": true

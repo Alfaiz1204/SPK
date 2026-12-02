@@ -106,6 +106,24 @@ def petakan_nilai_pinjaman(
     return np.round(hasil / 50_000) * 50_000
 
 
+def petakan_rupiah_ke_historis(
+    nilai_rp: np.ndarray, sebaran_historis: np.ndarray
+) -> np.ndarray:
+    """
+    Kebalikan dari `petakan_nilai_pinjaman`: Rupiah ke satuan data historis.
+
+    Dipakai untuk pengajuan yang diisi petugas. Model dilatih dengan nilai
+    pinjaman dalam DM, sehingga nominal Rupiah harus diterjemahkan ke
+    persentil yang sama pada sebaran historis sebelum masuk ke model. Asumsi
+    ordinalnya sama dengan arah sebaliknya.
+    """
+    nilai_rp = np.asarray(nilai_rp, dtype=float)
+    rujukan_rp = np.sort(sebaran_rujukan_pinjaman())
+    persentil = np.searchsorted(rujukan_rp, nilai_rp, side="right") / len(rujukan_rp)
+    persentil = np.clip(persentil, 0.001, 0.999)
+    return np.quantile(np.asarray(sebaran_historis, dtype=float), persentil)
+
+
 def perkirakan_pendapatan(df: pd.DataFrame) -> np.ndarray:
     """
     Perkirakan pendapatan rumah tangga bulanan dari atribut yang tersedia.
@@ -216,7 +234,20 @@ def lokalkan(df: pd.DataFrame, sebaran_historis: np.ndarray) -> pd.DataFrame:
         df["jumlah_kredit"].to_numpy(), sebaran_historis
     )
     df["pendapatan_rt_rp"] = perkirakan_pendapatan(df)
+    df["anggota_rt"] = hitung_anggota_rumah_tangga(df)
+    return lengkapi_beban_dan_kesejahteraan(df)
 
+
+def lengkapi_beban_dan_kesejahteraan(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Hitung beban angsuran dan status kesejahteraan dari kolom Rupiah.
+
+    Membutuhkan nilai_pengajuan_rp, durasi_bulan, pendapatan_rt_rp, dan
+    anggota_rt. Dipisah dari `lokalkan` karena pengajuan yang diisi petugas
+    sudah membawa pendapatan dan jumlah anggota rumah tangga yang
+    sesungguhnya, sehingga tidak perlu diperkirakan.
+    """
+    df = df.copy()
     beban = hitung_beban_angsuran(
         df["nilai_pengajuan_rp"].to_numpy(),
         df["durasi_bulan"].to_numpy(),
@@ -225,7 +256,6 @@ def lokalkan(df: pd.DataFrame, sebaran_historis: np.ndarray) -> pd.DataFrame:
     for kolom, nilai in beban.items():
         df[kolom] = nilai
 
-    df["anggota_rt"] = hitung_anggota_rumah_tangga(df)
     df["pengeluaran_per_kapita_rp"] = np.round(
         df["pendapatan_rt_rp"] / df["anggota_rt"]
     )

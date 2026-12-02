@@ -34,21 +34,25 @@ tersedia), 40 berkas pemohon:
 
 | Kebijakan | n penerima | Macet aktual | IKS rata-rata |
 |---|---|---|---|
-| **SPK Hybrid (AHP+TOPSIS)** | 18 | **0,0%** | **5,39** |
-| Hanya Risiko (PD terkecil) | 18 | 5,6% | 5,28 |
-| Hanya Kebutuhan (IKS terbesar) | 20 | 20,0% | 5,95 |
-| Siapa Cepat (FCFS) | 23 | 21,7% | 5,22 |
-| Undian (rata-rata 2.000x) | 19,1 | 20,3% | 5,03 |
+| **SPK Hybrid (AHP+TOPSIS)** | 19 | **0,0%** | **6,11** |
+| Hanya Risiko (PD terkecil) | 18 | 5,6% | 6,28 |
+| Hanya Kebutuhan (IKS terbesar) | 20 | 20,0% | 6,95 |
+| Siapa Cepat (FCFS) | 23 | 21,7% | 6,22 |
+| Undian (rata-rata 2.000x) | 19,0 | 20,2% | 6,03 |
+
+IKS memakai skala 1–11 (lihat bagian Kriteria keputusan).
 
 Pada dimensi risiko, SPK **melampaui** kebijakan tujuan-tunggal (0,0% vs
-5,6%). Pada dimensi ketepatan sasaran, SPK menangkap 39,2% dari potensi
-perbaikan yang tersedia. Sistem unggul atas undian pada kedua dimensi
+5,6%). Pada dimensi ketepatan sasaran, SPK hanya menangkap 8,2% dari
+potensi perbaikan yang tersedia, karena bobot AHP menempatkan C1 sebagai
+kriteria terkecil kedua. Sistem unggul atas undian pada kedua dimensi
 sekaligus.
 
 Klaim 0,0% diuji, tidak sekadar diumumkan: uji binomial satu sisi
-menunjukkan seleksi acak diperkirakan menghasilkan 4,5 kasus macet dari 18
-penerima, sedangkan yang teramati 0 kasus, **p = 0,0056** (signifikan pada
-taraf 1%).
+menunjukkan seleksi acak diperkirakan menghasilkan 4,75 kasus macet dari 19
+penerima, sedangkan yang teramati 0 kasus, **p = 0,0042** (signifikan pada
+taraf 1%). Klaim ini bergantung pada konvensi skala kriteria; lihat
+`docs/CATATAN_ITERASI.md`, Iterasi 9.
 
 ---
 
@@ -60,6 +64,7 @@ spk-kredit/
 │   ├── config.py        Konfigurasi terpusat: kriteria, matriks AHP, ambang
 │   ├── etl.py           [DATA]       ekstraksi, validasi, pembersihan
 │   ├── knowledge.py     [KNOWLEDGE]  aturan IKS, kalibrasi skor riwayat
+│   ├── formulir.py      [DIALOG]     formulir petugas -> atribut -> kriteria C1-C6
 │   ├── ml_model.py      [MODEL]      prediksi gagal bayar + pemilihan ambang
 │   ├── mcdm/
 │   │   ├── ahp.py       [MODEL]      pembobotan + uji konsistensi
@@ -71,10 +76,12 @@ spk-kredit/
 │   ├── figur.py                      pembuatan gambar laporan
 │   └── pipeline.py                   orkestrator
 ├── app/
-│   └── app.py           [DIALOG]     antarmuka Streamlit
+│   └── app.py           [DIALOG]     aplikasi petugas (Streamlit)
+├── .streamlit/
+│   └── config.toml      tema aplikasi
 ├── data/
 │   ├── raw/             berkas sumber
-│   └── processed/       data bersih + spk.db (riwayat keputusan)
+│   └── processed/       data bersih + spk.db (isian pengajuan, riwayat keputusan)
 ├── outputs/
 │   ├── tables/          9 tabel CSV
 │   ├── figures/         6 gambar PNG
@@ -82,7 +89,7 @@ spk-kredit/
 ├── instrumen/
 │   └── INSTRUMEN_EVALUASI.md  Heuristic Evaluation + kuesioner SUS
 └── docs/
-    └── CATATAN_ITERASI.md   jejak 8 iterasi pengembangan
+    └── CATATAN_ITERASI.md   jejak 10 iterasi pengembangan
 ```
 
 ---
@@ -94,11 +101,24 @@ pip install -r requirements.txt
 
 python -m src.pipeline    # ETL, pelatihan, MCDM, alokasi, sensitivitas
 python -m src.figur       # membuat 6 gambar untuk laporan
-streamlit run app/app.py  # antarmuka
+streamlit run app/app.py  # aplikasi petugas
 ```
 
 Berkas sumber diunduh otomatis pada eksekusi pertama. Seluruh tahap memakai
 `random_state = 42`, sehingga hasilnya dapat direproduksi persis.
+
+Alur aplikasi petugas:
+
+1. **Input pemohon**: isi formulir lima bagian (data diri, rumah tangga,
+   pekerjaan, riwayat pinjaman, pinjaman yang diajukan). Kriteria C1–C6,
+   termasuk PD dari model, dihitung saat data disimpan.
+2. **Daftar pemohon**: periksa, ubah, atau hapus berkas. Tombol "Muat 40
+   data contoh" tersedia untuk latihan dan demonstrasi.
+3. **Hasil penilaian**: atur plafon dan batas PD, lalu lihat peringkat,
+   status, dan alasan tiap pemohon. Hasil dapat diunduh sebagai CSV.
+4. **Riwayat**: simpan hasil sebagai arsip keputusan.
+
+Isian tersimpan per periode (bulan) di `data/processed/spk.db`.
 
 ---
 
@@ -106,16 +126,23 @@ Berkas sumber diunduh otomatis pada eksekusi pertama. Seluruh tahap memakai
 
 | Kode | Kriteria | Arah | Bobot AHP | Sumber |
 |---|---|---|---|---|
-| C1 | Indeks Kebutuhan Sosial (0–10) | benefit | 0,2887 | Basis aturan BPS |
-| C2 | Kapasitas Angsur (0–100) | benefit | 0,1666 | Data internal |
-| C3 | Riwayat Kredit (0–4) | benefit | 0,1012 | Dikalibrasi ke data latih |
-| C4 | Dampak Produktif (0–4) | benefit | 0,1025 | Kebijakan pengelola |
-| C5 | Probabilitas Gagal Bayar (0–1) | **cost** | 0,2842 | Model prediktif |
-| C6 | Nilai Pengajuan (Rp) | **cost** | 0,0568 | Data internal |
+| C1 | Indeks Kebutuhan Sosial (1–11) | benefit | 0,0607 | Basis aturan BPS |
+| C2 | Kapasitas Angsur (0–100) | benefit | 0,1295 | Data internal |
+| C3 | Riwayat Kredit (1–5) | benefit | 0,2510 | Dikalibrasi ke data latih |
+| C4 | Dampak Produktif (1–5) | benefit | 0,1565 | Kebijakan pengelola |
+| C5 | Probabilitas Gagal Bayar (0–1) | **cost** | 0,3424 | Model prediktif |
+| C6 | Nilai Pengajuan (Rp1.050.000–Rp15.400.000) | **cost** | 0,0599 | Data internal |
 
-Bobot diagregasi dari **tiga responden** dengan rata-rata geometrik (Saaty
-AIJ). Consistency Ratio gabungan **0,0036**; per responden 0,0077, 0,0122,
-dan 0,0118 (seluruhnya di bawah ambang 0,10).
+Skor ordinal C1, C3, dan C4 dimulai dari 1. Normalisasi TOPSIS bersifat
+rasio, sehingga nol dibaca sebagai "tidak ada sama sekali", padahal pada skor
+ordinal angka terendah hanya berarti tingkat paling rendah. C2 dan C5 boleh
+nol karena nolnya bermakna. Alasan dan dampaknya ada pada
+`docs/PERHITUNGAN_KRITERIA.md` dan `docs/CATATAN_ITERASI.md` (Iterasi 9).
+
+Bobot diagregasi dari **tiga pengurus koperasi** dengan rata-rata geometrik
+(Saaty AIJ). Consistency Ratio gabungan **0,0643**, di bawah ambang 0,10.
+CR per responden masih di atas ambang (0,5005, 0,1634, dan 0,2296), sehingga
+penilaian berpasangan sebaiknya diulang.
 
 ---
 

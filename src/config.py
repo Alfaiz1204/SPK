@@ -129,7 +129,11 @@ IKS_RULES = {
     "K9_status_rentan":    ("status_personal", {"A91", "A92", "A95"}),
     "K10_pekerja_asing":   ("pekerja_asing", {"A201"}),
 }
-IKS_MAX = len(IKS_RULES)
+# Skor IKS = IKS_SKOR_DASAR + jumlah indikator terpenuhi, sehingga skalanya
+# 1-11, bukan 0-10. Skor 1 berarti tidak ada deprivasi sama sekali. Alasan
+# skala tidak dimulai dari nol dijelaskan pada definisi CRITERIA di bawah.
+IKS_SKOR_DASAR = 1
+IKS_MAX = IKS_SKOR_DASAR + len(IKS_RULES)
 
 # Empat indikator BPS tanpa padanan atribut, didaftarkan agar keterbatasan ini
 # terbawa ke laporan alih-alih diimputasi diam-diam.
@@ -140,45 +144,62 @@ IKS_INDIKATOR_TIDAK_TERSEDIA = [
     "Sumber air minum bukan air bersih terlindungi",
 ]
 
-# Skor dampak produktif per tujuan pinjaman (0-4), ditetapkan pengelola
+# Skor dampak produktif per tujuan pinjaman (1-5), ditetapkan pengelola
 # koperasi. Tidak diturunkan dari data.
 SKOR_PRODUKTIF = {
-    "A49": 4,   # modal usaha
-    "A48": 4,   # pelatihan kerja
-    "A46": 3,   # pendidikan
-    "A41": 3,   # kendaraan bekas (sering untuk operasional usaha)
-    "A45": 2,   # perbaikan rumah
-    "A42": 2,   # perabot / peralatan
-    "A40": 2,   # kendaraan baru
-    "A44": 1,   # alat rumah tangga
-    "A410": 1,  # lainnya
-    "A43": 0,   # elektronik
-    "A47": 0,   # liburan
+    "A49": 5,   # modal usaha
+    "A48": 5,   # pelatihan kerja
+    "A46": 4,   # pendidikan
+    "A41": 4,   # kendaraan bekas (sering untuk operasional usaha)
+    "A45": 3,   # perbaikan rumah
+    "A42": 3,   # perabot / peralatan
+    "A40": 3,   # kendaraan baru
+    "A44": 2,   # alat rumah tangga
+    "A410": 2,  # lainnya
+    "A43": 1,   # elektronik
+    "A47": 1,   # liburan
 }
 
-# Skor riwayat kredit (0-4), makin tinggi makin baik. V1 penilaian pakar; V2
+# Skor riwayat kredit (1-5), makin tinggi makin baik. V1 penilaian pakar; V2
 # diperingkat dari tingkat gagal bayar pada data latih, dan urutannya ternyata
 # terbalik dari V1 (efek thin file). V1 dipertahankan sebagai pembanding pada
 # uji iterasi. Lihat docs/CATATAN_ITERASI.md.
-SKOR_RIWAYAT_V1_PAKAR = {"A34": 0, "A33": 1, "A32": 2, "A31": 3, "A30": 4}
-SKOR_RIWAYAT_V2_KALIBRASI = {"A34": 4, "A32": 3, "A33": 2, "A31": 1, "A30": 0}
+SKOR_RIWAYAT_V1_PAKAR = {"A34": 1, "A33": 2, "A32": 3, "A31": 4, "A30": 5}
+SKOR_RIWAYAT_V2_KALIBRASI = {"A34": 5, "A32": 4, "A33": 3, "A31": 2, "A30": 1}
+SKOR_RIWAYAT_MAKS = 5
 
 VERSI_SKOR_RIWAYAT_AKTIF = "V2"
 
 # benefit=True berarti makin besar makin baik.
+#
+# Skala skor ordinal (C1, C3, C4) sengaja TIDAK dimulai dari nol.
+# Normalisasi TOPSIS (x / akar jumlah kuadrat) bersifat rasio, sehingga nilai
+# nol dibaca sebagai "tidak ada sama sekali", padahal pada skor ordinal angka
+# terendah hanya berarti "tingkat paling rendah".
+#
+# C2 dan C5 boleh bernilai nol karena nolnya bermakna: C2 = 0 berarti angsuran
+# menyerap porsi pendapatan terbesar (tidak ada kapasitas tersisa), C5 = 0
+# berarti tidak ada risiko gagal bayar.
+#
+# Rentang berupa (batas bawah, batas atas). None berarti tidak dibatasi pada
+# sisi itu. Batas ini juga membatasi penelusuran goal seeking dan isian form
+# petugas, supaya tidak muncul nilai mustahil seperti IKS 0 atau PD di atas 1.
 CRITERIA = [
-    # kode, nama, kolom sumber, benefit?, satuan
-    ("C1", "Indeks Kebutuhan Sosial", "iks_skor",        True,  "0-10"),
-    ("C2", "Kapasitas Angsur",        "kapasitas_angsur", True,  "0-100"),
-    ("C3", "Riwayat Kredit",          "skor_riwayat",     True,  "0-4"),
-    ("C4", "Dampak Produktif",        "skor_produktif",   True,  "0-4"),
-    ("C5", "Probabilitas Gagal Bayar", "pd_model",        False, "0-1"),
-    ("C6", "Nilai Pengajuan",         "nilai_pengajuan_rp", False, "Rp"),
+    # kode, nama, kolom sumber, benefit?, rentang
+    ("C1", "Indeks Kebutuhan Sosial",  "iks_skor",           True,  (1, IKS_MAX)),
+    ("C2", "Kapasitas Angsur",         "kapasitas_angsur",   True,  (0, 100)),
+    ("C3", "Riwayat Kredit",           "skor_riwayat",       True,  (1, SKOR_RIWAYAT_MAKS)),
+    ("C4", "Dampak Produktif",         "skor_produktif",     True,  (1, 5)),
+    ("C5", "Probabilitas Gagal Bayar", "pd_model",           False, (0.0, 1.0)),
+    # Nilai riil dibatasi 0,4x-6x UMK oleh lokalisasi.py (Rp1.050.000 sampai
+    # Rp15.400.000). Batas bawah di sini adalah satuan pencairan terkecil.
+    ("C6", "Nilai Pengajuan",          "nilai_pengajuan_rp", False, (50_000, None)),
 ]
 CRITERIA_CODES = [c[0] for c in CRITERIA]
 CRITERIA_NAMES = {c[0]: c[1] for c in CRITERIA}
 CRITERIA_COLUMNS = {c[0]: c[2] for c in CRITERIA}
 CRITERIA_BENEFIT = {c[0]: c[3] for c in CRITERIA}
+CRITERIA_RANGE = {c[0]: c[4] for c in CRITERIA}
 
 # Hasil wawancara pembobotan dengan tiga pengurus koperasi, dikumpulkan lewat
 # borang daring pada 20-21 November 2026. Instrumennya ada pada
