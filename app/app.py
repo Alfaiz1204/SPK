@@ -349,6 +349,8 @@ def tab_keputusan(df_keputusan: pd.DataFrame, par: dict) -> None:
 def rapor_pemohon(r: pd.Series, df: pd.DataFrame) -> None:
     """Nilai C1-C6 satu pemohon dalam bentuk lembar rapor."""
     nilai_maks = float(df["nilai_pengajuan_rp"].max()) or 1.0
+    maks_c3 = cfg.CRITERIA_RANGE["C3"][1]
+    maks_c4 = cfg.CRITERIA_RANGE["C4"][1]
     tampilan.rapor(st, [
         {"kode": "C1", "nama": cfg.CRITERIA_NAMES["C1"],
          "nilai": f"{int(r['iks_skor'])} / {cfg.IKS_MAX}",
@@ -357,11 +359,11 @@ def rapor_pemohon(r: pd.Series, df: pd.DataFrame) -> None:
          "nilai": f"{r['kapasitas_angsur']:.0f} / 100",
          "porsi": r["kapasitas_angsur"] / 100, "benefit": True},
         {"kode": "C3", "nama": cfg.CRITERIA_NAMES["C3"],
-         "nilai": f"{int(r['skor_riwayat'])} / 4",
-         "porsi": r["skor_riwayat"] / 4, "benefit": True},
+         "nilai": f"{int(r['skor_riwayat'])} / {maks_c3}",
+         "porsi": r["skor_riwayat"] / maks_c3, "benefit": True},
         {"kode": "C4", "nama": cfg.CRITERIA_NAMES["C4"],
-         "nilai": f"{int(r['skor_produktif'])} / 4",
-         "porsi": r["skor_produktif"] / 4, "benefit": True},
+         "nilai": f"{int(r['skor_produktif'])} / {maks_c4}",
+         "porsi": r["skor_produktif"] / maks_c4, "benefit": True},
         {"kode": "C5", "nama": cfg.CRITERIA_NAMES["C5"],
          "nilai": f"{r['pd_model']:.3f}",
          "porsi": r["pd_model"], "benefit": False},

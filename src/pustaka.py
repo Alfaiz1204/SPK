@@ -174,19 +174,25 @@ def argumen_masalah() -> str:
     ])
 
 
-def bandingkan_dengan_tolok_ukur(tingkat_macet_sistem: float) -> pd.DataFrame:
+def bandingkan_dengan_tolok_ukur(
+    tingkat_macet_sistem: float, keterangan_sistem: str = ""
+) -> pd.DataFrame:
     """
     Sandingkan hasil sistem dengan tolok ukur terbitan.
 
     Perbandingan ini membuat angka hasil punya makna. Tanpa tolok ukur,
     pembaca tidak tahu apakah 5 persen tergolong baik atau buruk.
+
+    `keterangan_sistem` diisi pemanggil dari hasil uji yang sebenarnya.
+    Versi sebelumnya menulis jumlah penerima dan nilai p secara tetap,
+    sehingga tertinggal ketika hasil berubah.
     """
     baris = [
         {
             "Tolok ukur": "Sistem ini (periode uji)",
-            "Tingkat macet": f"{tingkat_macet_sistem:.1%}",
+            "Tingkat macet": f"{tingkat_macet_sistem:.1%}".replace(".", ","),
             "Sumber": "Hasil pipeline",
-            "Keterangan": "18 penerima, uji binomial p = 0,0056",
+            "Keterangan": keterangan_sistem,
         },
         {
             "Tolok ukur": "Ambang sehat regulator",

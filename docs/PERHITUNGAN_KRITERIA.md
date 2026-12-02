@@ -14,12 +14,32 @@ berasal dari pola data, dan pemisahannya dibuat terlihat pada tingkat berkas.
 
 | Kode | Kriteria | Arah | Rentang | Dasar penetapan |
 |---|---|---|---|---|
-| C1 | Indeks Kebutuhan Sosial | benefit | 0–10 | Kriteria rumah tangga miskin BPS |
+| C1 | Indeks Kebutuhan Sosial | benefit | 1–11 | Kriteria rumah tangga miskin BPS |
 | C2 | Kapasitas Angsur | benefit | 0–100 | Transformasi atribut A8 |
-| C3 | Riwayat Kredit | benefit | 0–4 | Kalibrasi empiris data latih |
-| C4 | Dampak Produktif | benefit | 0–4 | Kebijakan pengelola koperasi |
+| C3 | Riwayat Kredit | benefit | 1–5 | Kalibrasi empiris data latih |
+| C4 | Dampak Produktif | benefit | 1–5 | Kebijakan pengelola koperasi |
 | C5 | Probabilitas Gagal Bayar | cost | 0–1 | Model Random Forest |
-| C6 | Nilai Pengajuan | cost | Rupiah | Pemetaan kuantil |
+| C6 | Nilai Pengajuan | cost | Rp1.050.000–Rp15.400.000 | Pemetaan kuantil |
+
+### Skala skor ordinal dimulai dari 1
+
+C1, C3, dan C4 adalah skor ordinal, dan ketiganya dimulai dari 1, bukan 0.
+Normalisasi TOPSIS bersifat rasio: setiap nilai dibagi akar jumlah kuadrat
+kolomnya, sehingga nilai nol selalu menjadi nol setelah normalisasi dan
+dibaca sebagai "tidak ada sama sekali". Pada skor ordinal, angka terendah
+hanya berarti "tingkat paling rendah", bukan ketiadaan.
+
+C2 dan C5 tetap boleh bernilai nol karena nolnya bermakna. C2 = 0 berarti
+angsuran menyerap porsi pendapatan terbesar sehingga tidak ada kapasitas
+tersisa, dan C5 = 0 berarti tidak ada risiko gagal bayar. C6 tidak pernah
+nol karena nominal terkecil adalah Rp1.050.000.
+
+Rentang di atas tersimpan sebagai angka pada `config.CRITERIA` dan dipakai
+untuk membatasi goal seeking serta simulasi, sehingga sistem tidak
+menyarankan nilai mustahil seperti IKS 0 atau PD di atas 1. Pergeseran skala
+mengubah hasil TOPSIS tetapi tidak mengubah SAW maupun VIKOR, karena keduanya
+memakai normalisasi selisih (min-max) yang kebal terhadap pergeseran.
+Dampaknya dicatat pada `docs/CATATAN_ITERASI.md`, Iterasi 9.
 
 ---
 
@@ -35,12 +55,17 @@ diimputasi, karena imputasi atas indikator yang sama sekali tidak terwakili
 akan menghasilkan angka yang tampak sah tanpa dasar.
 
 Setiap indikator bernilai 1 apabila kondisi deprivasi terpenuhi dan 0 apabila
-tidak. Skor akhir adalah penjumlahan sederhana tanpa pembobotan, mengikuti cara
-BPS memperlakukan keempat belas kriteria aslinya.
+tidak. Jumlah indikator dijumlahkan tanpa pembobotan, mengikuti cara BPS
+memperlakukan keempat belas kriteria aslinya, lalu ditambah skor dasar 1
+agar skala kriteria tidak dimulai dari nol.
 
 ```
-IKS = K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9 + K10
+IKS = 1 + (K1 + K2 + K3 + K4 + K5 + K6 + K7 + K8 + K9 + K10)
 ```
+
+Skor 1 berarti tidak ada indikator deprivasi yang terpenuhi, skor 11 berarti
+seluruh sepuluh indikator terpenuhi. Jumlah indikator tanpa skor dasar tetap
+disimpan pada kolom `iks_jumlah_indikator`.
 
 Definisi kesepuluh indikator beserta frekuensi kemunculannya pada 1.000 data
 historis:
@@ -58,13 +83,13 @@ historis:
 | K9 status rentan | status_personal | A91, A92, A95 | 36,0% |
 | K10 pekerja asing | pekerja_asing | A201 | 96,3% |
 
-Pada 1.000 data historis skor berkisar 2 sampai 10 dengan rata-rata 5,18 dan
-median 5. Pada kohort 40 pemohon periode berjalan skor berkisar 2 sampai 8
-dengan rata-rata 4,97.
+Pada 1.000 data historis skor berkisar 3 sampai 11 dengan rata-rata 6,18 dan
+median 6. Pada kohort 40 pemohon periode berjalan skor berkisar 3 sampai 9
+dengan rata-rata 5,98.
 
 Kolom per indikator sengaja dipertahankan dan tidak dihapus setelah penjumlahan.
 Tanpa kolom tersebut, sistem hanya dapat menyatakan bahwa seorang pemohon
-memperoleh skor 7 tanpa dapat menyebutkan indikator mana yang menyusunnya,
+memperoleh skor 8 tanpa dapat menyebutkan indikator mana yang menyusunnya,
 sehingga penolakan pengajuan tidak dapat dipertanggungjawabkan kepada pemohon.
 
 Dua keterbatasan melekat pada konstruksi ini. Pertama, indikator K10 terpenuhi
@@ -88,7 +113,8 @@ pendapatan.
 Arah atribut asli berlawanan dengan kebutuhan pemeringkatan. Nilai yang besar
 pada A8 berarti beban yang berat, sedangkan kriteria benefit menuntut nilai
 besar berarti kondisi baik. Atribut karena itu dibalik lalu diskalakan ke
-rentang 0 sampai 100.
+rentang 0 sampai 100. Nilai 0 bermakna: angsuran menyerap porsi pendapatan
+terbesar.
 
 ```
 kapasitas_angsur = (4 - rasio_angsuran) / 3 × 100
@@ -103,6 +129,11 @@ menghasilkan empat nilai. Sebarannya pada 40 pemohon periode berjalan:
 | 33,3 | 3 | 3 |
 | 66,7 | 2 | 10 |
 | 100 | 1 | 3 |
+
+Untuk pengajuan yang diisi petugas, tingkat `rasio_angsuran` dihitung dari
+angsuran anuitas (bunga 18% per tahun) dibagi penghasilan rumah tangga:
+di bawah 20% tingkat 1, 20–25% tingkat 2, 25–35% tingkat 3, dan 35% ke atas
+tingkat 4.
 
 Rata-rata 26,67. Penumpukan pada nilai terendah berarti kriteria ini tidak
 membedakan 24 pemohon tersebut satu sama lain. Keterbatasan ini berasal dari
@@ -127,22 +158,25 @@ dan hasilnya berlawanan dengan penalaran versi pertama.
 
 Prosedur kalibrasi mengelompokkan data latih menurut kode riwayat kredit,
 menghitung proporsi kasus macet pada tiap kelompok, mengurutkannya dari terendah
-ke tertinggi, lalu memberi skor 4 sampai 0 menurut urutan tersebut.
+ke tertinggi, lalu memberi skor 5 sampai 1 menurut urutan tersebut.
 
 ```python
 tingkat_macet = df_latih.groupby("riwayat_kredit")["target_macet"].mean().sort_values()
-skor = {kode: 4 - i for i, kode in enumerate(tingkat_macet.index)}
+skor = {kode: 5 - i for i, kode in enumerate(tingkat_macet.index)}
 ```
 
 Hasil kalibrasi pada 700 data latih:
 
 | Kode | Keterangan | Tingkat macet | n | Skor |
 |---|---|---|---|---|
-| A34 | Akun kritis / kredit di lembaga lain | 17,6% | 205 | 4 |
-| A32 | Kredit berjalan, pembayaran lancar | 31,8% | 362 | 3 |
-| A33 | Pernah menunggak | 32,8% | 67 | 2 |
-| A31 | Semua kredit di bank ini lunas | 55,3% | 38 | 1 |
-| A30 | Belum pernah kredit | 57,1% | 28 | 0 |
+| A34 | Akun kritis / kredit di lembaga lain | 17,6% | 205 | 5 |
+| A32 | Kredit berjalan, pembayaran lancar | 31,8% | 362 | 4 |
+| A33 | Pernah menunggak | 32,8% | 67 | 3 |
+| A31 | Semua kredit di bank ini lunas | 55,3% | 38 | 2 |
+| A30 | Belum pernah kredit | 57,1% | 28 | 1 |
+
+Kode baru yang belum pernah muncul saat kalibrasi diberi skor 3, nilai tengah
+skala 1–5.
 
 Temuan utamanya adalah pemohon tanpa riwayat kredit justru paling sering macet.
 Gejala ini dikenal sebagai efek *thin file*: berkas yang kosong bukan berkas
@@ -175,15 +209,15 @@ Penetapan dilakukan lewat tabel pencarian atas atribut tujuan pinjaman:
 
 | Skor | Tujuan pinjaman | Pertimbangan |
 |---|---|---|
-| 4 | Modal usaha, pelatihan kerja | Langsung membentuk kapasitas produktif |
-| 3 | Pendidikan, kendaraan bekas | Investasi berjangka panjang |
-| 2 | Perbaikan rumah, perabot, kendaraan baru | Sebagian produktif, sebagian konsumtif |
-| 1 | Alat rumah tangga, lainnya | Konsumtif dengan manfaat tidak langsung |
-| 0 | Elektronik, liburan | Konsumtif |
+| 5 | Modal usaha, pelatihan kerja | Langsung membentuk kapasitas produktif |
+| 4 | Pendidikan, kendaraan bekas | Investasi berjangka panjang |
+| 3 | Perbaikan rumah, perabot, kendaraan baru | Sebagian produktif, sebagian konsumtif |
+| 2 | Alat rumah tangga, lainnya | Konsumtif dengan manfaat tidak langsung |
+| 1 | Elektronik, liburan | Konsumtif |
 
-Kode tujuan yang tidak terdaftar diberi nilai 1 sebagai nilai tengah netral.
-Sebaran pada 40 pemohon periode berjalan menghasilkan rata-rata 1,68, dengan
-16 pemohon berada pada skor 2.
+Kode tujuan yang tidak terdaftar diberi nilai 2, disamakan dengan kategori
+"lainnya". Sebaran pada 40 pemohon periode berjalan menghasilkan rata-rata
+2,68, dengan 16 pemohon berada pada skor 3.
 
 Karena tidak bersandar pada data, skala ini wajib dikonfirmasi kepada responden
 koperasi. Skala yang berlaku di satu koperasi belum tentu berlaku di koperasi
@@ -288,7 +322,7 @@ Implementasi: `petakan_nilai_pinjaman()` pada `src/lokalisasi.py`.
 
 ## 7. Contoh perhitungan
 
-Pemohon P0373, peringkat pertama pada periode berjalan.
+Pemohon P0373, peringkat kedua pada periode berjalan.
 
 Atribut mentah yang relevan: status rekening A14, tabungan A61, kepemilikan
 aset A121, status rumah A151, jenis pekerjaan A173, lama bekerja A72, telepon
@@ -297,15 +331,16 @@ A34, tujuan pinjaman A42, rasio angsuran 1, jumlah kredit 2.146.
 
 **C1.** Delapan dari sepuluh indikator terpenuhi, yaitu K1, K2, K4, K6, K7, K8,
 K9, dan K10. Indikator K3 tidak terpenuhi karena pemohon memiliki properti, dan
-K5 tidak terpenuhi karena pekerjaannya tergolong terampil. Skor C1 sama dengan 8.
+K5 tidak terpenuhi karena pekerjaannya tergolong terampil. Skor C1 sama dengan
+1 + 8 = 9.
 
 **C2.** Rasio angsuran bernilai 1, maka (4 − 1) ÷ 3 × 100 = 100.
 
 **C3.** Riwayat kredit berkode A34 dengan tingkat macet terendah pada data
-latih, maka skor C3 sama dengan 4.
+latih, maka skor C3 sama dengan 5.
 
 **C4.** Tujuan pinjaman A42 berupa perabot, tergolong sebagian produktif, maka
-skor C4 sama dengan 2.
+skor C4 sama dengan 3.
 
 **C5.** Model menghasilkan probabilitas gagal bayar 0,3023.
 
@@ -315,18 +350,19 @@ sudah merupakan kelipatan Rp50.000.
 
 | Kriteria | Nilai | Arah |
 |---|---|---|
-| C1 Indeks Kebutuhan Sosial | 8 | benefit |
+| C1 Indeks Kebutuhan Sosial | 9 | benefit |
 | C2 Kapasitas Angsur | 100 | benefit |
-| C3 Riwayat Kredit | 4 | benefit |
-| C4 Dampak Produktif | 2 | benefit |
+| C3 Riwayat Kredit | 5 | benefit |
+| C4 Dampak Produktif | 3 | benefit |
 | C5 Probabilitas Gagal Bayar | 0,3023 | cost |
 | C6 Nilai Pengajuan | Rp3.150.000 | cost |
 
-Keenam nilai tersebut menghasilkan skor TOPSIS 0,7982 dan menempatkan P0373
-pada peringkat pertama dari 40 pemohon dengan status disetujui. Pemohon ini
-tidak unggul pada seluruh kriteria; C4 hanya bernilai 2 dari 4, dan C6
-menurunkan skornya. Keunggulannya terletak pada dua kriteria berbobot terbesar,
-yaitu C1 dengan bobot 0,2887 dan C5 dengan bobot 0,2842.
+Keenam nilai tersebut menghasilkan skor TOPSIS 0,7493 dan menempatkan P0373
+pada peringkat kedua dari 40 pemohon dengan status disetujui. Pemohon ini
+tidak unggul pada seluruh kriteria; C4 hanya bernilai 3 dari 5, dan C6
+menurunkan skornya. Keunggulannya terletak pada dua kriteria berbobot terbesar
+hasil AHP kelompok, yaitu C5 dengan bobot 0,3424 dan C3 dengan bobot 0,2510,
+ditambah C2 yang bernilai maksimum.
 
 ---
 

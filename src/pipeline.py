@@ -85,7 +85,9 @@ def alokasikan_plafon(
         if baris["pd_model"] > pd_batas:
             status.append("DITOLAK")
             nominal.append(0.0)
-            alasan.append(f"PD {baris['pd_model']:.3f} melampaui batas {pd_batas}")
+            alasan.append(
+                f"PD {baris['pd_model']:.3f} melampaui batas {pd_batas:.2f}".replace(".", ",")
+            )
         # Dibandingkan dengan ==, bukan `is`: nilai dari DataFrame bertipe
         # numpy.bool_, dan NaN pada baris kohort harus terbaca tidak.
         elif baris.get("perlu_verifikasi", False) in (True, 1):
@@ -100,7 +102,9 @@ def alokasikan_plafon(
         else:
             status.append("DITUNDA")
             nominal.append(0.0)
-            alasan.append(f"Sisa plafon Rp{sisa:,.0f} tidak mencukupi Rp{diminta:,.0f}")
+            alasan.append(
+                f"Sisa plafon Rp{sisa:,.0f} tidak mencukupi Rp{diminta:,.0f}".replace(",", ".")
+            )
 
     df["status_keputusan"] = status
     df["nominal_disetujui"] = nominal
@@ -112,6 +116,34 @@ def alokasikan_plafon(
 # --------------------------------------------------------------------------
 # PENJELASAN KEPUTUSAN
 # --------------------------------------------------------------------------
+def faktor_peringkat(matriks_terbobot: np.ndarray, idx: int) -> tuple[str, str]:
+    """
+    Kode kriteria yang paling mengangkat dan paling menekan posisi pemohon.
+
+    Posisi pemohon pada tiap kriteria diukur dari solusi ideal negatif (0)
+    sampai ideal positif (1), dibandingkan dengan rata-rata posisi pemohon
+    lain, lalu dikalikan bentang terbobot kriteria itu. Pengangkat adalah
+    kriteria tempat pemohon paling unggul atas rata-rata kelompok; penekan
+    adalah kriteria tempat ia paling tertinggal. Versi sebelumnya memilih
+    nilai terbobot terbesar, yang keliru untuk kriteria cost: PD yang tinggi
+    justru disebut faktor pengangkat.
+    """
+    V = np.asarray(matriks_terbobot, dtype=float)
+    benefit = np.array([cfg.CRITERIA_BENEFIT[k] for k in cfg.CRITERIA_CODES])
+    terbaik = np.where(benefit, V.max(axis=0), V.min(axis=0))
+    terburuk = np.where(benefit, V.min(axis=0), V.max(axis=0))
+    bentang = np.abs(terbaik - terburuk)
+    posisi = np.divide(
+        np.abs(V - terburuk), bentang,
+        out=np.full_like(V, 0.5), where=bentang > 0,
+    )
+    selisih = bentang * (posisi[idx] - posisi.mean(axis=0))
+    return (
+        cfg.CRITERIA_CODES[int(np.argmax(selisih))],
+        cfg.CRITERIA_CODES[int(np.argmin(selisih))],
+    )
+
+
 def jelaskan_peringkat(
     baris: pd.Series, matriks_terbobot: np.ndarray, idx: int
 ) -> str:
@@ -121,12 +153,7 @@ def jelaskan_peringkat(
     Rubrik menuntut rekomendasi yang bisa ditafsirkan. Angka 0.6731 tanpa
     penjelasan tidak bisa dibacakan kepada pemohon yang pengajuannya ditolak.
     """
-    kontribusi = matriks_terbobot[idx]
-    urut = np.argsort(kontribusi)
-
-    terlemah = cfg.CRITERIA_CODES[urut[0]]
-    terkuat = cfg.CRITERIA_CODES[urut[-1]]
-
+    terkuat, terlemah = faktor_peringkat(matriks_terbobot, idx)
     return (
         f"Peringkat {int(baris['rank_TOPSIS'])} dari {int(baris['total_alternatif'])}. "
         f"Faktor pengangkat utama: {cfg.CRITERIA_NAMES[terkuat]}. "
@@ -149,6 +176,18 @@ def simpan_ke_basis_data(
     bobot yang dipakai, dan hasil peringkat tersimpan sehingga keputusan masa
     lalu bisa ditelusuri dan dibandingkan.
     """
+    # Skala dicatat karena skenario sebelum Desember 2026 memakai skala
+    # berbasis nol (IKS 0-10), sehingga tidak sebanding.
+    simpan_skenario(
+        df_keputusan, bobot, hasil_ahp.cr, cfg.PLAFON_PERIODE,
+        f"Skor riwayat versi {cfg.VERSI_SKOR_RIWAYAT_AKTIF}; "
+        f"skala kriteria C1, C3, C4 mulai dari 1 (IKS 1-{cfg.IKS_MAX})",
+        kolom_skor="skor_TOPSIS",
+    )
+
+
+def pastikan_tabel_riwayat() -> None:
+    """Buat tabel riwayat bila belum ada (misalnya pada basis data baru)."""
     cfg.DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(cfg.DB_PATH) as conn:
         conn.execute("""
@@ -175,16 +214,24 @@ def simpan_ke_basis_data(
             )
         """)
 
-        id_skenario = datetime.now().strftime("SKN-%Y%m%d-%H%M%S")
+
+def simpan_skenario(
+    df_keputusan: pd.DataFrame, bobot: np.ndarray, cr: float, plafon: float,
+    catatan: str, kolom_skor: str = "skor_TOPSIS",
+) -> str:
+    """Simpan satu skenario beserta keputusan tiap pemohon; kembalikan kodenya."""
+    pastikan_tabel_riwayat()
+    id_skenario = datetime.now().strftime("SKN-%Y%m%d-%H%M%S")
+    with sqlite3.connect(cfg.DB_PATH) as conn:
         conn.execute(
             "INSERT INTO skenario VALUES (?,?,?,?,?,?)",
             (
                 id_skenario,
                 datetime.now().isoformat(timespec="seconds"),
-                float(cfg.PLAFON_PERIODE),
-                float(hasil_ahp.cr),
+                float(plafon),
+                float(cr),
                 json.dumps(dict(zip(cfg.CRITERIA_CODES, bobot.round(6).tolist()))),
-                f"Skor riwayat versi {cfg.VERSI_SKOR_RIWAYAT_AKTIF}",
+                catatan,
             ),
         )
         conn.executemany(
@@ -194,7 +241,7 @@ def simpan_ke_basis_data(
                     id_skenario,
                     r["id_pemohon"],
                     int(r["rank_TOPSIS"]),
-                    float(r["skor_TOPSIS"]),
+                    float(r[kolom_skor]),
                     float(r["pd_model"]),
                     int(r["iks_skor"]),
                     r["status_keputusan"],
@@ -203,6 +250,60 @@ def simpan_ke_basis_data(
                 for _, r in df_keputusan.iterrows()
             ],
         )
+    return id_skenario
+
+
+# --------------------------------------------------------------------------
+# KOHORT CONTOH DAN PERSIAPAN SISTEM
+# --------------------------------------------------------------------------
+def bentuk_kohort_contoh(
+    df: pd.DataFrame, df_uji: pd.DataFrame, hasil_model, peta_riwayat: dict
+) -> pd.DataFrame:
+    """
+    Ambil 40 pemohon contoh dari data uji dan hitung seluruh kriterianya.
+
+    Diambil dari data UJI: pemohon yang belum pernah dilihat model, meniru
+    berkas yang baru masuk. Mengambil dari data latih akan menghasilkan PD
+    yang terlalu optimistis karena model sudah menghafal kasus tersebut.
+    """
+    df_periode = (
+        df_uji.sample(n=cfg.N_PEMOHON_PERIODE, random_state=cfg.RANDOM_STATE)
+        .copy()
+        .reset_index(drop=True)
+    )
+    df_periode = knowledge.terapkan_kriteria_turunan(df_periode, peta_riwayat)
+    df_periode["pd_model"] = ml_model.prediksi_pd(hasil_model.pipeline, df_periode)
+
+    # Pelokalan ke konteks Kota Surakarta: nilai pinjaman diterjemahkan ke
+    # Rupiah lewat pemetaan kuantil, lalu beban angsuran dan status
+    # kesejahteraan dihitung terhadap garis kemiskinan BPS.
+    return lokalisasi.lokalkan(
+        df_periode, sebaran_historis=df["jumlah_kredit"].to_numpy()
+    )
+
+
+def siapkan_sistem() -> dict:
+    """
+    Siapkan komponen yang dibutuhkan antarmuka petugas.
+
+    Berbeda dari `jalankan`, fungsi ini tidak menulis tabel, gambar, maupun
+    riwayat keputusan, sehingga membuka aplikasi tidak menambah baris baru
+    pada spk.db.
+    """
+    df, laporan_etl = etl.jalankan_etl(verbose=False)
+    hasil_model, df_latih, df_uji = ml_model.latih_model(df, verbose=False)
+    peta_riwayat = knowledge.ambil_peta_skor_riwayat(df_latih)
+    hasil_kelompok = ahp.bobot_kelompok()
+    return {
+        "df": df,
+        "hasil_model": hasil_model,
+        "peta_riwayat": peta_riwayat,
+        "sebaran_historis": df["jumlah_kredit"].to_numpy(),
+        "df_contoh": bentuk_kohort_contoh(df, df_uji, hasil_model, peta_riwayat),
+        "hasil_kelompok": hasil_kelompok,
+        "hasil_ahp": hasil_kelompok["gabungan"],
+        "tabel_responden": ahp.tabel_perbandingan_responden(hasil_kelompok),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -241,24 +342,8 @@ def jalankan(verbose: bool = True) -> dict:
         print(tingkat.to_string())
 
     # ---- 4. Berkas pengajuan periode berjalan ---------------------------
-    # Diambil dari data UJI: pemohon yang belum pernah dilihat model, meniru
-    # berkas yang baru masuk. Mengambil dari data latih akan menghasilkan PD
-    # yang terlalu optimistis karena model sudah menghafal kasus tersebut.
     judul("TAHAP 4  BERKAS PENGAJUAN PERIODE BERJALAN")
-    df_periode = (
-        df_uji.sample(n=cfg.N_PEMOHON_PERIODE, random_state=cfg.RANDOM_STATE)
-        .copy()
-        .reset_index(drop=True)
-    )
-    df_periode = knowledge.terapkan_kriteria_turunan(df_periode, peta_riwayat)
-    df_periode["pd_model"] = ml_model.prediksi_pd(hasil_model.pipeline, df_periode)
-
-    # Pelokalan ke konteks Kota Surakarta: nilai pinjaman diterjemahkan ke
-    # Rupiah lewat pemetaan kuantil, lalu beban angsuran dan status
-    # kesejahteraan dihitung terhadap garis kemiskinan BPS.
-    df_periode = lokalisasi.lokalkan(
-        df_periode, sebaran_historis=df["jumlah_kredit"].to_numpy()
-    )
+    df_periode = bentuk_kohort_contoh(df, df_uji, hasil_model, peta_riwayat)
 
     if verbose:
         print(f"Jumlah pemohon      : {len(df_periode)}")
@@ -439,7 +524,11 @@ def jalankan(verbose: bool = True) -> dict:
     # ---- 7C. Tolok ukur pustaka -----------------------------------------
     judul("TAHAP 7C  PEMBANDINGAN TERHADAP TOLOK UKUR TERBITAN")
     spk_macet = float(tabel_kebijakan.loc["SPK Hybrid (AHP+TOPSIS)", "tingkat_macet"])
-    tabel_tolok_ukur = pustaka.bandingkan_dengan_tolok_ukur(spk_macet)
+    uji = evaluasi.uji_signifikansi(df_keputusan, tabel_kebijakan)
+    tabel_tolok_ukur = pustaka.bandingkan_dengan_tolok_ukur(
+        spk_macet,
+        f"{uji['n_penerima']} penerima, uji binomial p = {uji['p_value']:.4f}".replace(".", ","),
+    )
     if verbose:
         print(tabel_tolok_ukur.to_string(index=False))
         print()

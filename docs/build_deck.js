@@ -328,7 +328,7 @@ s.addTable(
     ],
     [
       { text: "4 dari 14 kriteria BPS tanpa padanan data" },
-      { text: "Skor kebutuhan berskala 0–10, bukan 0–14" },
+      { text: "Skor kebutuhan hanya memuat 10 indikator (skala 1–11)" },
       { text: "4 butir itu sudah masuk formulir pendataan" },
     ],
     [

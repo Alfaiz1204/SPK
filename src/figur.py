@@ -267,11 +267,21 @@ def gambar_perbandingan_kebijakan() -> None:
     kanan.set_ylabel("Rata-rata IKS penerima")
     kanan.set_title("Ketepatan sasaran sosial\n(makin tinggi makin baik)")
     kanan.tick_params(axis="x", rotation=28, labelsize=8)
-    kanan.set_ylim(4.5, max(tabel["iks_rata2"]) * 1.06)
+    # Batas bawah sumbu mengikuti data: skala IKS kini 1-11, sehingga batas
+    # tetap 4,5 dari versi berskala 0-10 tidak lagi tepat.
+    kanan.set_ylim(tabel["iks_rata2"].min() - 0.6, tabel["iks_rata2"].max() * 1.06)
 
+    # Judul disusun dari data. Versi sebelumnya menulis "unggul pada kedua
+    # tujuan sekaligus" secara tetap, padahal pada sisi sasaran SPK hanya
+    # unggul atas undian, tidak atas semua kebijakan.
+    spk = tabel.iloc[0]
+    lain = tabel.iloc[1:]
+    terbaik_risiko = spk["tingkat_macet"] <= lain["tingkat_macet"].min()
+    di_atas_semua = (spk["iks_rata2"] > lain["iks_rata2"]).sum()
     fig.suptitle(
-        "Validasi: SPK Hybrid unggul pada kedua tujuan sekaligus, "
-        "bukan menukar satu dengan yang lain", fontsize=10, y=1.02,
+        f"SPK Hybrid {'paling rendah risikonya' if terbaik_risiko else 'tidak paling rendah risikonya'}; "
+        f"rata-rata IKS penerimanya di atas {di_atas_semua} dari {len(lain)} kebijakan lain",
+        fontsize=10, y=1.02,
     )
     fig.savefig(cfg.FIGURES / "05_perbandingan_kebijakan.png")
     plt.close(fig)

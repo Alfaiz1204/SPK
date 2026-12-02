@@ -157,6 +157,11 @@ def what_if_pemohon(
     skor_baru = ranking.topsis(matriks_baru, bobot, benefit)["skor"]
     peringkat_baru = (-skor_baru).argsort().argsort() + 1
 
+    # Pemohon target dikecualikan dari hitungan. Versi sebelumnya mengurangi
+    # 1 tanpa syarat, sehingga hasilnya -1 bila tidak ada yang bergeser.
+    bergeser = peringkat_awal != peringkat_baru
+    bergeser[idx] = False
+
     return {
         "id_pemohon": id_target,
         "skor_sebelum": float(skor_awal[idx]),
@@ -164,9 +169,7 @@ def what_if_pemohon(
         "peringkat_sebelum": int(peringkat_awal[idx]),
         "peringkat_sesudah": int(peringkat_baru[idx]),
         "delta_peringkat": int(peringkat_awal[idx] - peringkat_baru[idx]),
-        "alternatif_lain_bergeser": int(
-            (peringkat_awal != peringkat_baru).sum() - 1
-        ),
+        "alternatif_lain_bergeser": int(bergeser.sum()),
     }
 
 
@@ -200,11 +203,17 @@ def goal_seeking(
     nilai_awal = float(matriks[idx, indeks_kriteria])
 
     # Rentang penelusuran diperluas 20% di luar data agar nilai di luar
-    # pengalaman historis tetap terjangkau, lalu dipotong pada 0 untuk
-    # kriteria yang tidak boleh negatif.
+    # pengalaman historis tetap terjangkau, lalu dipotong pada rentang sah
+    # kriteria (config.CRITERIA_RANGE). Tanpa pemotongan ini sistem dapat
+    # menyarankan nilai mustahil, misalnya IKS 0 atau PD di atas 1.
     lo, hi = float(kolom.min()), float(kolom.max())
     bentang = (hi - lo) or 1.0
-    lo, hi = max(0.0, lo - 0.2 * bentang), hi + 0.2 * bentang
+    lo, hi = lo - 0.2 * bentang, hi + 0.2 * bentang
+    batas_bawah, batas_atas = cfg.CRITERIA_RANGE[cfg.CRITERIA_CODES[indeks_kriteria]]
+    if batas_bawah is not None:
+        lo = max(lo, float(batas_bawah))
+    if batas_atas is not None:
+        hi = min(hi, float(batas_atas))
 
     kandidat = np.linspace(lo, hi, n_langkah)
     if not benefit[indeks_kriteria]:

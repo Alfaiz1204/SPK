@@ -311,12 +311,102 @@ bermakna tanpa tahu berapa angka yang lazim:
 
 ---
 
+## Iterasi 9 — Skala skor ordinal dimulai dari 1
+
+**Temuan yang memicu perubahan.** Lima dari enam kriteria memakai skala
+berbasis nol (C1 0–10, C2 0–100, C3 dan C4 0–4, C5 0–1). Normalisasi vektor
+TOPSIS bersifat rasio, sehingga nilai nol dibaca sebagai "tidak ada sama
+sekali", padahal pada skor ordinal angka terendah hanya berarti tingkat
+paling rendah. Goal seeking juga hanya dipotong pada nol, sehingga dapat
+menyarankan nilai mustahil seperti IKS 0.
+
+**Perubahan.**
+
+| Kriteria | Skala lama | Skala baru | Cara |
+|---|---|---|---|
+| C1 Indeks Kebutuhan Sosial | 0–10 | 1–11 | skor dasar 1 + jumlah indikator |
+| C2 Kapasitas Angsur | 0–100 | 0–100 | tidak berubah |
+| C3 Riwayat Kredit | 0–4 | 1–5 | seluruh skor + 1 |
+| C4 Dampak Produktif | 0–4 | 1–5 | seluruh skor + 1 |
+| C5 Probabilitas Gagal Bayar | 0–1 | 0–1 | tidak berubah |
+| C6 Nilai Pengajuan | Rupiah | Rupiah | tidak berubah |
+
+C2 dan C5 sempat ikut digeser (25–100 dan 0,01–1), lalu dikembalikan atas
+keputusan pengembang karena nolnya bermakna: C2 = 0 berarti tidak ada
+kapasitas angsur tersisa, C5 = 0 berarti tidak ada risiko. Rentang kini
+tersimpan sebagai angka pada `config.CRITERIA` dan dipakai
+`sensitivity.goal_seeking()` untuk membatasi penelusuran.
+
+**Dampak terhadap hasil.** Data dan bobot AHP tidak berubah, sehingga
+selisih berikut murni akibat skala:
+
+| Ukuran | Skala lama | Skala akhir | Semua kriteria digeser (uji coba) |
+|---|---|---|---|
+| Peringkat TOPSIS yang bergeser | — | 25 dari 40 (maks. 4 posisi) | 34 dari 40 (maks. 5) |
+| Peringkat SAW dan VIKOR yang bergeser | — | 0 | 0 |
+| Status keputusan yang berubah | — | 0 | 4 |
+| Penerima dana | 19 | 19 | 21 |
+| Macet aktual pada penerima | 0,0% | 0,0% | 4,8% (1 dari 21) |
+| Uji binomial terhadap seleksi acak | p = 0,0042 | p = 0,0042 | p = 0,0190 |
+| Spearman TOPSIS–VIKOR | 0,964 | 0,967 | 0,993 |
+| Spearman TOPSIS–SAW | 0,972 | 0,957 | 0,972 |
+
+**Penjelasan.** SAW dan VIKOR memakai normalisasi selisih (min-max) yang
+kebal terhadap pergeseran skala, sehingga peringkatnya identik. TOPSIS
+memakai normalisasi vektor yang tidak kebal, sehingga titik nol skala
+ordinal ikut menentukan urutan. Pada skala akhir urutan tengah bergeser
+tetapi tidak ada status keputusan yang berubah. Uji coba dengan menggeser
+semua kriteria menunjukkan batas ketahanan itu: empat status berubah dan
+satu pemohon macet lolos. Klaim 0,0% karenanya sahih untuk konvensi skala
+yang dipakai, tetapi tidak kebal terhadap pilihan konvensi tersebut.
+
+Riwayat keputusan pada `spk.db` sebelum perubahan ini menyimpan IKS
+berskala 0–10. Skenario baru dari pipeline diberi catatan skala pada kolom
+`catatan` agar keduanya tidak dibandingkan langsung.
+
+---
+
+## Iterasi 10 — Antarmuka petugas dan perbaikan penjelasan
+
+**Temuan yang memicu perubahan.** Antarmuka sebelumnya hanya menampilkan
+40 pemohon contoh; petugas koperasi tidak dapat memasukkan pengajuan baru.
+Pemeriksaan ulang juga menemukan tiga cacat:
+
+1. `jelaskan_peringkat()` memilih faktor pengangkat dari nilai terbobot
+   terbesar. Untuk kriteria cost hal ini terbalik: PD yang tinggi disebut
+   faktor pengangkat.
+2. `what_if_pemohon()` melaporkan "-1 pemohon lain bergeser" bila tidak ada
+   yang berubah.
+3. Membuka antarmuka menjalankan seluruh pipeline, sehingga setiap
+   pembukaan menulis ulang tabel keluaran dan menambah satu baris riwayat.
+
+**Perubahan.**
+
+- `src/formulir.py`: formulir lima bagian berbahasa sehari-hari. Jawaban
+  diterjemahkan ke 20 atribut model; nominal Rupiah dipetakan balik ke skala
+  historis lewat kuantil (`lokalisasi.petakan_rupiah_ke_historis`), dan
+  tingkat beban angsuran dihitung dari angsuran anuitas terhadap penghasilan.
+  Isian disimpan pada tabel `pengajuan` di `spk.db`; kriteria selalu
+  dihitung ulang saat dibaca.
+- `pipeline.siapkan_sistem()`: menyiapkan model tanpa menulis artefak.
+- Penjelasan kini membandingkan posisi pemohon terhadap rata-rata pemohon
+  lain, diukur dari solusi ideal negatif ke positif.
+- Tampilan antarmuka disusun ulang: menu samping, periode per bulan, data
+  awal kosong dengan tombol "Muat 40 data contoh", dan halaman evaluasi
+  yang hanya aktif bila status pelunasan diketahui.
+
+**Dampak terhadap hasil.** Peringkat, status, dan seluruh angka evaluasi
+tidak berubah. Yang berubah adalah teks penjelasan (35 dari 40 pemohon) dan
+format Rupiah pada kolom alasan.
+
+---
+
 ## Keterbatasan yang belum teratasi
 
 1. **Padanan kriteria BPS tidak lengkap.** Empat dari 14 indikator rumah
    tangga miskin BPS tidak punya padanan atribut pada dataset: luas lantai
    per kapita, jenis lantai, jenis dinding, dan sumber air minum. IKS
-   karenanya berskala 0–10, bukan 0–14. Keterbatasan ini didaftarkan
+   karenanya hanya memuat 10 indikator (skala 1–11), bukan 14. Keterbatasan ini didaftarkan
    eksplisit pada `config.IKS_INDIKATOR_TIDAK_TERSEDIA`.
 
 2. **Dataset bukan data Indonesia.** German Credit dipakai sebagai proksi
